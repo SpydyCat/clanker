@@ -4,6 +4,7 @@ import { Scrap } from "../entities/Scrap.js";
 import { DebrisBlock } from "../entities/DebrisBlock.js";
 import { RecyclingMachine } from "../entities/RecyclingMachine.js";
 import { Printer3D } from "../entities/Printer3D.js";
+import { Elevator } from "../entities/Elevator.js";
 import { GridInventory } from "../systems/GridInventory.js";
 import { EquipmentLoadout } from "../systems/EquipmentLoadout.js";
 import { RecyclerInterface } from "../ui/RecyclerInterface.js";
@@ -24,6 +25,8 @@ import {
   RECYCLER_BLOCK,
   PRINTER_BLOCK,
   PRINTER_DOOR,
+  ELEVATOR_BLOCK,
+  ELEVATOR_DOOR,
 } from "../data/tutorialMap.js";
 
 // ── Palette ───────────────────────────────────────────────────────────────────
@@ -33,6 +36,7 @@ const COL_WALL     = 0x253040;  // dark blue-grey perimeter wall
 const COL_PICKUP   = "#e0c060"; // warm yellow pickup prompt
 const COL_MACHINE  = "#6fe0a0"; // green recycler prompt
 const COL_PRINTER  = "#bcd0ff"; // blue printer prompt
+const COL_ELEVATOR = "#cdd8ec"; // brushed-steel elevator prompt
 
 /** How close (px) the player must be to trigger the pickup prompt. */
 const PICKUP_RANGE = TILE_SIZE * 1.5;
@@ -68,12 +72,14 @@ export class TutorialScene extends Phaser.Scene {
   private recyclerUI!: RecyclerInterface;
   private printer!: Printer3D;
   private printerUI!: PrinterInterface;
+  private elevator!: Elevator;
   private inventoryModal!: InventoryModal;
   private inventory!: GridInventory;
   private loadout!: EquipmentLoadout;
   private pickupPrompt!: Phaser.GameObjects.Text;
   private recyclerPrompt!: Phaser.GameObjects.Text;
   private printerPrompt!: Phaser.GameObjects.Text;
+  private elevatorPrompt!: Phaser.GameObjects.Text;
   private interactKey!: Phaser.Input.Keyboard.Key;
   private recycleKey!: Phaser.Input.Keyboard.Key;
   private scrollUpKey!: Phaser.Input.Keyboard.Key;
@@ -178,6 +184,21 @@ export class TutorialScene extends Phaser.Scene {
         color: COL_PRINTER,
       })
       .setOrigin(0.5, 1)
+      .setDepth(50)
+      .setVisible(false);
+
+    // ── Elevator (3×4 tiles, top arm) ─ rides down to the open world ────────
+    this.elevator = new Elevator(
+      this, ELEVATOR_BLOCK, ELEVATOR_DOOR, TILE_SIZE, this.solidGroup
+    );
+
+    this.elevatorPrompt = this.add
+      .text(this.elevator.doorX, this.elevator.doorY + TILE_SIZE, "[E] ride  Elevator → New Strausburg", {
+        fontFamily: "monospace",
+        fontSize: "11px",
+        color: COL_ELEVATOR,
+      })
+      .setOrigin(0.5, 0)
       .setDepth(50)
       .setVisible(false);
 
@@ -297,7 +318,8 @@ export class TutorialScene extends Phaser.Scene {
     this.player.update(delta);
     if (this.checkPickup()) return;
     if (this.checkRecycler()) return;
-    this.checkPrinter();
+    if (this.checkPrinter()) return;
+    this.checkElevator();
   }
 
   // ── Pickup logic ──────────────────────────────────────────────────────────
@@ -361,6 +383,28 @@ export class TutorialScene extends Phaser.Scene {
     if (inRange && Phaser.Input.Keyboard.JustDown(this.interactKey)) {
       this.printerPrompt.setVisible(false);
       this.printerUI.show();
+      return true;
+    }
+    return false;
+  }
+
+  /** Show the elevator-door prompt when near; ride to the open world on E. */
+  private checkElevator(): boolean {
+    const dist = Phaser.Math.Distance.Between(
+      this.player.x, this.player.y,
+      this.elevator.doorX, this.elevator.doorY
+    );
+    const inRange = dist <= ENTER_RANGE;
+    this.elevatorPrompt.setVisible(inRange);
+
+    if (inRange && Phaser.Input.Keyboard.JustDown(this.interactKey)) {
+      this.elevatorPrompt.setVisible(false);
+      this.player.stop();
+      this.cameras.main.fadeOut(350, 0, 0, 0);
+      this.cameras.main.once(
+        Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE,
+        () => this.scene.start("WorldScene")
+      );
       return true;
     }
     return false;

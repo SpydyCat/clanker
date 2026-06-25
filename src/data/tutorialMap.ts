@@ -126,3 +126,16 @@ export const PRINTER_BLOCK = { c0: 21, c1: 26, r0: 10, r1: 18 } as const;
  * presses E to enter the crafting / slot customization interface.
  */
 export const PRINTER_DOOR = { col: 21, row: 18 } as const;
+
+/**
+ * Elevator — a compact 3×4 tile shaft in the open middle of the top arm, clear
+ * of the debris crate, recycler, and printer. Riding it transitions the player
+ * out of the tutorial and into the open world.
+ */
+export const ELEVATOR_BLOCK = { c0: 9, c1: 11, r0: 11, r1: 14 } as const;
+
+/**
+ * Elevator door: an opening in the shaft's south face. The player approaches
+ * from the open floor below and presses E to descend to the open world.
+ */
+export const ELEVATOR_DOOR = { col: 10, row: 14 } as const;
