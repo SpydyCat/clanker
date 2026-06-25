@@ -1,5 +1,5 @@
 import Phaser from "phaser";
-import { Inventory } from "../systems/Inventory.js";
+import type { IInventory } from "../systems/Inventory.js";
 import { RECYCLE_RECIPES, itemName, type RecycleRecipe } from "../data/items.js";
 
 const PANEL_W = 420;
@@ -16,13 +16,13 @@ const PANEL_H = 260;
  */
 export class RecyclerInterface {
   private readonly scene: Phaser.Scene;
-  private readonly inventory: Inventory;
+  private readonly inventory: IInventory;
   private readonly container: Phaser.GameObjects.Container;
   private readonly backdrop: Phaser.GameObjects.Rectangle;
   private readonly bodyText: Phaser.GameObjects.Text;
   private open = false;
 
-  constructor(scene: Phaser.Scene, inventory: Inventory) {
+  constructor(scene: Phaser.Scene, inventory: IInventory) {
     this.scene = scene;
     this.inventory = inventory;
 

@@ -1,60 +1,39 @@
-import { Inventory } from "./Inventory.js";
+import type { IInventory } from "./Inventory.js";
 
 /**
- * EquipmentLoadout tracks what is currently equipped in each designated slot.
- * It is data-only so UI/scene code can share it without Phaser coupling.
+ * EquipmentLoadout tracks what is equipped in each named chassis slot.
+ * Uses IInventory so it works with both the legacy Inventory and GridInventory.
  */
 export class EquipmentLoadout {
-  private armorSlot: string | null = null;
-  private mountSlot: string | null = null;
+  private readonly slots = new Map<string, string>();
 
-  get armor(): string | null {
-    return this.armorSlot;
-  }
-
-  get mount(): string | null {
-    return this.mountSlot;
+  /** Item id currently in `slotId`, or null if empty. */
+  getSlot(slotId: string): string | null {
+    return this.slots.get(slotId) ?? null;
   }
 
   /**
-   * Toggle one item in the armor slot.
-   * If already equipped, unequips back to inventory.
+   * Toggle an item in a slot.
+   * - If the slot holds the same item: unequip it back to inventory.
+   * - If the slot holds something else: swap — old item returns, new item taken.
+   * - If the slot is empty: equip the item (costs 1 from inventory).
+   * Returns true if the state changed.
    */
-  toggleArmor(itemId: string, inventory: Inventory): boolean {
-    return this.toggleSlot("armor", itemId, inventory);
-  }
+  toggle(slotId: string, itemId: string, inventory: IInventory): boolean {
+    const current = this.slots.get(slotId) ?? null;
 
-  /**
-   * Toggle one item in the mount slot.
-   * If already equipped, unequips back to inventory.
-   */
-  toggleMount(itemId: string, inventory: Inventory): boolean {
-    return this.toggleSlot("mount", itemId, inventory);
-  }
-
-  private toggleSlot(
-    slot: "armor" | "mount",
-    itemId: string,
-    inventory: Inventory
-  ): boolean {
-    const current = slot === "armor" ? this.armorSlot : this.mountSlot;
-
-    // Unequip the same item
     if (current === itemId) {
+      // Unequip
       inventory.add(itemId, 1);
-      if (slot === "armor") this.armorSlot = null;
-      else this.mountSlot = null;
+      this.slots.delete(slotId);
       return true;
     }
 
-    // Need one item in inventory to equip
-    if (!inventory.remove(itemId, 1)) return false;
+    if (!inventory.remove(itemId, 1)) return false; // not in inventory
 
-    // Replace old equipped item, if any, back into inventory
-    if (current) inventory.add(current, 1);
+    if (current) inventory.add(current, 1); // return displaced item
 
-    if (slot === "armor") this.armorSlot = itemId;
-    else this.mountSlot = itemId;
+    this.slots.set(slotId, itemId);
     return true;
   }
 }

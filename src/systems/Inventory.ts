@@ -1,9 +1,20 @@
 /**
+ * Shared interface implemented by both Inventory and GridInventory.
+ * Use this type in UI / system code so either backend can be substituted.
+ */
+export interface IInventory {
+  add(itemId: string, count?: number): void;
+  remove(itemId: string, count?: number): boolean;
+  count(itemId: string): number;
+  getAll(): ReadonlyMap<string, number>;
+}
+
+/**
  * Inventory tracks the player's held items as a string-keyed count map.
  * It is intentionally data-only (no Phaser dependency) so it can be shared
  * across scenes and serialised to localStorage later.
  */
-export class Inventory {
+export class Inventory implements IInventory {
   private readonly items = new Map<string, number>();
 
   /** Add `count` of `itemId` to the inventory (default count = 1). */

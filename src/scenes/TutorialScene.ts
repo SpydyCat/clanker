@@ -4,11 +4,11 @@ import { Scrap } from "../entities/Scrap.js";
 import { DebrisBlock } from "../entities/DebrisBlock.js";
 import { RecyclingMachine } from "../entities/RecyclingMachine.js";
 import { Printer3D } from "../entities/Printer3D.js";
-import { Inventory } from "../systems/Inventory.js";
+import { GridInventory } from "../systems/GridInventory.js";
 import { EquipmentLoadout } from "../systems/EquipmentLoadout.js";
 import { RecyclerInterface } from "../ui/RecyclerInterface.js";
 import { PrinterInterface } from "../ui/PrinterInterface.js";
-import { itemName } from "../data/items.js";
+import { InventoryModal } from "../ui/InventoryModal.js";
 import {
   TILE_SIZE,
   MAP_COLS,
@@ -38,7 +38,7 @@ const COL_PRINTER  = "#bcd0ff"; // blue printer prompt
 const PICKUP_RANGE = TILE_SIZE * 1.5;
 
 /** How close (px) the player must be to interact with the recycler. */
-const RECYCLER_RANGE = TILE_SIZE * 2;
+const RECYCLER_RANGE = TILE_SIZE * 3;
 
 /** How close (px) the player must be to the printer door to enter. */
 const ENTER_RANGE = TILE_SIZE * 1.8;
@@ -68,18 +68,20 @@ export class TutorialScene extends Phaser.Scene {
   private recyclerUI!: RecyclerInterface;
   private printer!: Printer3D;
   private printerUI!: PrinterInterface;
-  private inventory!: Inventory;
+  private inventoryModal!: InventoryModal;
+  private inventory!: GridInventory;
   private loadout!: EquipmentLoadout;
-  private inventoryText!: Phaser.GameObjects.Text;
   private pickupPrompt!: Phaser.GameObjects.Text;
   private recyclerPrompt!: Phaser.GameObjects.Text;
   private printerPrompt!: Phaser.GameObjects.Text;
   private interactKey!: Phaser.Input.Keyboard.Key;
   private recycleKey!: Phaser.Input.Keyboard.Key;
-  private craftKey1!: Phaser.Input.Keyboard.Key;
-  private craftKey2!: Phaser.Input.Keyboard.Key;
-  private equipArmorKey!: Phaser.Input.Keyboard.Key;
-  private equipMountKey!: Phaser.Input.Keyboard.Key;
+  private scrollUpKey!: Phaser.Input.Keyboard.Key;
+  private scrollDownKey!: Phaser.Input.Keyboard.Key;
+  private pageLeftKey!: Phaser.Input.Keyboard.Key;
+  private pageRightKey!: Phaser.Input.Keyboard.Key;
+  private inventoryKey!: Phaser.Input.Keyboard.Key;
+  private rotateInventoryKey!: Phaser.Input.Keyboard.Key;
 
   constructor() {
     super("TutorialScene");
@@ -90,7 +92,7 @@ export class TutorialScene extends Phaser.Scene {
     const mapH = MAP_ROWS * TILE_SIZE;  // 864
 
     this.physics.world.setBounds(0, 0, mapW, mapH);
-    this.inventory = new Inventory();
+    this.inventory = new GridInventory(8, 6);
     this.loadout = new EquipmentLoadout();
 
     // ── Floor fill (two overlapping rects trace the L-shape) ──────────────────
@@ -197,14 +199,21 @@ export class TutorialScene extends Phaser.Scene {
     const keyboard = this.input.keyboard!;
     this.interactKey = keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.E);
     this.recycleKey  = keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.R);
-    this.craftKey1   = keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ONE);
-    this.craftKey2   = keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.TWO);
-    this.equipArmorKey = keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.A);
-    this.equipMountKey = keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.F);
+    this.scrollUpKey   = keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.UP);
+    this.scrollDownKey = keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.DOWN);
+    this.pageLeftKey   = keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.LEFT);
+    this.pageRightKey  = keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.RIGHT);
+    this.inventoryKey = keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.TAB);
+    this.rotateInventoryKey = keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.R);
 
     // Left-click = attack
     this.input.on("pointerdown", (pointer: Phaser.Input.Pointer) => {
-      if (pointer.leftButtonDown() && !this.recyclerUI.isOpen && !this.printerUI.isOpen) {
+      if (
+        pointer.leftButtonDown()
+        && !this.recyclerUI.isOpen
+        && !this.printerUI.isOpen
+        && !this.inventoryModal.isOpen
+      ) {
         this.handleAttack(pointer);
       }
     });
@@ -217,16 +226,10 @@ export class TutorialScene extends Phaser.Scene {
         color: "#5a7a8a",
       })
       .setScrollFactor(0)
-      .setDepth(200);
+      .setDepth(202);
 
-    this.inventoryText = this.add
-      .text(12, 34, this.buildInventoryText(), {
-        fontFamily: "monospace",
-        fontSize: "13px",
-        color: "#c8a060",
-      })
-      .setScrollFactor(0)
-      .setDepth(200);
+    // TAB modal inventory (drag + rotate), hidden by default
+    this.inventoryModal = new InventoryModal(this, this.inventory);
 
     // ── Recycling interface (modal overlay, hidden until opened) ──────────────
     this.recyclerUI = new RecyclerInterface(this, this.inventory);
@@ -235,11 +238,28 @@ export class TutorialScene extends Phaser.Scene {
     this.printerUI = new PrinterInterface(
       this,
       this.inventory,
-      this.loadout
+      this.loadout,
+      () => this.refreshInventoryHud()
     );
   }
 
   update(_time: number, delta: number): void {
+    if (
+      Phaser.Input.Keyboard.JustDown(this.inventoryKey)
+      && !this.recyclerUI.isOpen
+      && !this.printerUI.isOpen
+    ) {
+      this.inventoryModal.toggle();
+    }
+
+    if (this.inventoryModal.isOpen) {
+      this.player.stop();
+      if (Phaser.Input.Keyboard.JustDown(this.rotateInventoryKey)) {
+        if (this.inventoryModal.rotateSelected()) this.refreshInventoryHud();
+      }
+      return;
+    }
+
     // While the recycler UI is open it captures input as a modal.
     if (this.recyclerUI.isOpen) {
       this.player.stop();
@@ -256,21 +276,17 @@ export class TutorialScene extends Phaser.Scene {
     // While the printer UI is open it captures input as a modal.
     if (this.printerUI.isOpen) {
       this.player.stop();
-      if (Phaser.Input.Keyboard.JustDown(this.craftKey1)) {
-        this.printerUI.craft(0);
-        this.refreshInventoryHud();
+      if (Phaser.Input.Keyboard.JustDown(this.scrollUpKey)) {
+        this.printerUI.scrollCraft(-1);
       }
-      if (Phaser.Input.Keyboard.JustDown(this.craftKey2)) {
-        this.printerUI.craft(1);
-        this.refreshInventoryHud();
+      if (Phaser.Input.Keyboard.JustDown(this.scrollDownKey)) {
+        this.printerUI.scrollCraft(1);
       }
-      if (Phaser.Input.Keyboard.JustDown(this.equipArmorKey)) {
-        this.printerUI.toggleArmor();
-        this.refreshInventoryHud();
+      if (Phaser.Input.Keyboard.JustDown(this.pageLeftKey)) {
+        this.printerUI.prevPage();
       }
-      if (Phaser.Input.Keyboard.JustDown(this.equipMountKey)) {
-        this.printerUI.toggleMount();
-        this.refreshInventoryHud();
+      if (Phaser.Input.Keyboard.JustDown(this.pageRightKey)) {
+        this.printerUI.nextPage();
       }
       if (Phaser.Input.Keyboard.JustDown(this.interactKey)) {
         this.printerUI.hide();
@@ -351,7 +367,7 @@ export class TutorialScene extends Phaser.Scene {
   }
 
   private refreshInventoryHud(): void {
-    this.inventoryText.setText(this.buildInventoryText());
+    this.inventoryModal.refresh();
   }
 
   // ── Attack (left-click) ───────────────────────────────────────────────────
@@ -413,17 +429,6 @@ export class TutorialScene extends Phaser.Scene {
         )
       );
     }
-  }
-
-  private buildInventoryText(): string {
-    const lines: string[] = ["INVENTORY"];
-    const held = this.inventory.getAll();
-    if (held.size === 0) {
-      lines.push("(empty)");
-    } else {
-      for (const [id, n] of held) lines.push(`${itemName(id)} ×${n}`);
-    }
-    return lines.join("\n");
   }
 
   // ── Map rendering helpers ──────────────────────────────────────────────────
